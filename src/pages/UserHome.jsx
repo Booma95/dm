@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
-import { collection, addDoc, onSnapshot, query, orderBy, limit, getDocs, where } from 'firebase/firestore'
+import { collection, addDoc, onSnapshot, query, orderBy, limit } from 'firebase/firestore'
 import { db } from '../firebase'
-import { sendSMS } from '../sms'
+import { sendSOSSms } from '../sms'
 import toast from 'react-hot-toast'
 import DarkModeToggle from '../components/DarkModeToggle'
 import UserWeather from './UserWeather'
@@ -63,29 +63,8 @@ function HomeTab({ user }) {
       })
       setSosOpen(false)
       toast.success('🆘 SOS sent! Rescue team notified')
-
-      // SMS emergency contact
-      const userDoc = await getDocs(query(collection(db, 'users'), where('__name__', '==', user?.uid)))
-      if (!userDoc.empty) {
-        const userData = userDoc.docs[0].data()
-        if (userData.emergencyContact) {
-          await sendSMS(
-            [userData.emergencyContact],
-            `ALERT: ${userData.name || 'Someone'} sent an SOS (${sosType}) from ${gpsStatus}. Automated message from RescueNet.`
-          )
-        }
-      }
-
-      // SMS all rescuers
-      const rescuers = await getDocs(query(collection(db, 'users'), where('role', 'in', ['rescuer', 'admin'])))
-      const phones = []
-      rescuers.forEach(d => { if (d.data().phone) phones.push(d.data().phone) })
-      if (phones.length > 0) {
-        await sendSMS(
-          phones,
-          `NEW SOS: ${sosType} by ${user?.name || 'Unknown'} at ${gpsStatus}. Open RescueNet to respond.`
-        )
-      }
+      // Send SMS in background — don't await to avoid blocking UI
+      sendSOSSms(user?.uid, sosType, gpsStatus).catch(console.error)
     } catch {
       toast.error('Failed to send SOS. Try again.')
     }
